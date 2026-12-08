@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HireFlow AI — Complete Recruitment Platform</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 1020px; margin: 36px auto; padding: 0 20px; background: #0f172a; color: #e2e8f0; }
+    h1 { margin-bottom: 6px; color: #38bdf8; }
+    p.sub { margin-top: 0; color: #94a3b8; }
+    .tabs { display: flex; gap: 8px; margin: 20px 0 16px; border-bottom: 1px solid #334155; padding-bottom: 10px; flex-wrap: wrap; }
+    .tab-btn { padding: 8px 13px; border: 1px solid #334155; border-radius: 8px; background: #1e293b; color: #cbd5e1; font-weight: 600; cursor: pointer; font-size: 13px; }
+    .tab-btn.active { background: #0284c7; border-color: #0284c7; color: #ffffff; }
+    .tab-btn.pipeline-tab.active { background: #7c3aed; border-color: #7c3aed; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 740px) { .grid { grid-template-columns: 1fr; } }
+    label { display: block; font-size: 13px; font-weight: 600; color: #cbd5e1; margin-bottom: 6px; margin-top: 10px; }
+    input[type="text"], input[type="number"], select, textarea { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; font-size: 14px; box-sizing: border-box; }
+    textarea { min-height: 160px; }
+    .cand-card { border: 1px solid #334155; border-radius: 8px; padding: 12px; background: #162033; margin-top: 10px; }
+    .cand-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+    .file-row { margin-top: 10px; margin-bottom: 12px; padding: 12px; border-radius: 8px; border: 1px dashed #475569; background: #1e293b; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .hint { font-size: 13px; color: #94a3b8; }
+    .actions { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+    button.primary { padding: 10px 18px; border: none; border-radius: 8px; background: #0284c7; color: #fff; font-weight: 600; cursor: pointer; font-size: 14px; }
+    button.primary.pipeline-btn { background: #7c3aed; }
+    button.primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    pre { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 16px; overflow-x: auto; white-space: pre-wrap; margin-top: 14px; }
+    .status { font-size: 13px; color: #94a3b8; }
+    .error { color: #f87171; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; text-transform: uppercase; }
+    .badge.shortlisted, .badge.strong_hire, .badge.easy { background: #065f46; color: #a7f3d0; }
+    .badge.needs_review, .badge.consider, .badge.medium { background: #78350f; color: #fde68a; }
+    .badge.rejected, .badge.weak_fit, .badge.hard { background: #7f1d1d; color: #fecaca; }
+    .summary-list { margin-top: 14px; display: grid; gap: 10px; }
+    .summary-card { padding: 12px 14px; background: #1e293b; border: 1px solid #334155; border-radius: 8px; }
+    .summary-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+  </style>
+</head>
+<body>
+  <h1>HireFlow AI</h1>
+  <p class="sub">AI-Powered Recruitment Automation Platform (Agents 01–06 + LangGraph Pipeline)</p>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('jd', this)">01: JD Analyzer</button>
+    <button class="tab-btn" onclick="switchTab('resume', this)">02: Resume Parser</button>
+    <button class="tab-btn" onclick="switchTab('screen', this)">03: Screener</button>
+    <button class="tab-btn" onclick="switchTab('rank', this)">04: Ranker</button>
+    <button class="tab-btn" onclick="switchTab('interview', this)">05: Interview Qs</button>
+    <button class="tab-btn" onclick="switchTab('comm', this)">06: Communication</button>
+    <button class="tab-btn pipeline-tab" onclick="switchTab('pipeline', this)">LangGraph Pipeline</button>
+  </div>
+
+  <!-- Agent 01: JD Analyzer -->
+  <div id="panel-jd" class="panel active">
+    <p class="hint">Extract structured requirements from a job description (<code>POST /api/analyze-job</code>)</p>
+    <textarea id="jdInput" placeholder="Paste a job description here..."></textarea>
+    <div class="actions">
+      <button id="jdBtn" class="primary" onclick="analyzeJD()">Analyze Job Description</button>
+      <span id="jdStatus" class="status"></span>
+    </div>
+    <pre id="jdOutput">{ "hint": "Paste a job description above and click Analyze Job Description." }</pre>
+  </div>
+
+  <!-- Agent 02: Resume Parser -->
+  <div id="panel-resume" class="panel">
+    <p class="hint">Upload a resume (.pdf, .docx, .txt) or paste resume text (<code>POST /api/parse-resume</code>)</p>
+    <div class="file-row">
+      <input type="file" id="resumeFile" accept=".pdf,.docx,.txt" />
+      <button type="button" class="tab-btn" onclick="document.getElementById('resumeFile').value = ''">Clear File</button>
+    </div>
+    <textarea id="resumeInput" placeholder="Or paste candidate resume text here..."></textarea>
+    <div class="actions">
+      <button id="resumeBtn" class="primary" onclick="parseResume()">Parse Resume</button>
+      <span id="resumeStatus" class="status"></span>
+    </div>
+    <pre id="resumeOutput">{ "hint": "Upload a PDF/DOCX/TXT resume or paste text above and click Parse Resume." }</pre>
+  </div>
+
+  <!-- Agent 03: Candidate Screener -->
+  <div id="panel-screen" class="panel">
+    <p class="hint">Screen a candidate resume against a job description (<code>POST /api/screen-candidate</code>)</p>
+    <div class="actions" style="margin-top: 0;">
+      <button type="button" class="tab-btn" onclick="loadIntoScreener()">Load Last JD &amp; Resume from Agents 01 &amp; 02</button>
+      <span id="loadHint" class="status"></span>
+    </div>
+    <div class="grid">
+      <div>
+        <label for="screenJdInput">Job Description (text or JSON)</label>
+        <textarea id="screenJdInput" placeholder="Paste JD text or analyzed JD JSON..."></textarea>
+      </div>
+      <div>
+        <label for="screenResumeInput">Candidate Resume (text, JSON, or file below)</label>
+        <textarea id="screenResumeInput" placeholder="Paste resume text or parsed resume JSON..."></textarea>
+      </div>
+    </div>
+    <div class="file-row">
+      <input type="file" id="screenResumeFile" accept=".pdf,.docx,.txt" />
+      <button type="button" class="tab-btn" onclick="document.getElementById('screenResumeFile').value = ''">Clear File</button>
+    </div>
+    <div class="actions">
+      <button id="screenBtn" class="primary" onclick="screenCandidate()">Screen Candidate</button>
+      <span id="screenBadge"></span>
+      <span id="screenStatus" class="status"></span>
+    </div>
+    <pre id="screenOutput">{ "hint": "Provide a job description and candidate resume above, then click Screen Candidate." }</pre>
+  </div>
+
+  <!-- Agent 04: Candidate Scorer & Ranker -->
+  <div id="panel-rank" class="panel">
+    <p class="hint">Score and rank multiple candidates (<code>POST /api/rank-candidates</code>)</p>
+    <div class="actions" style="margin-top: 0;">
+      <button type="button" class="tab-btn" onclick="loadIntoCandidateContainer('rankJdInput', 'rankCandidatesContainer', 'rankLoadHint')">Load JD &amp; Candidate from Agents 01–03</button>
+      <button type="button" class="tab-btn" onclick="addCandidateCard('rankCandidatesContainer')">+ Add Candidate</button>
+      <span id="rankLoadHint" class="status"></span>
+    </div>
+    <label for="rankJdInput">Job Description (text or JSON)</label>
+    <textarea id="rankJdInput" style="min-height: 110px;" placeholder="Paste JD text or analyzed JD JSON..."></textarea>
+    <div class="file-row">
+      <div>
+        <span class="hint">Optional: upload multiple resume files (.pdf, .docx, .txt)</span><br />
+        <input type="file" id="rankFiles" accept=".pdf,.docx,.txt" multiple />
+      </div>
+      <button type="button" class="tab-btn" onclick="document.getElementById('rankFiles').value = ''">Clear Files</button>
+    </div>
+    <div id="rankCandidatesContainer"></div>
+    <div class="actions">
+      <button id="rankBtn" class="primary" onclick="rankCandidates()">Score &amp; Rank Candidates</button>
+      <span id="rankStatus" class="status"></span>
+    </div>
+    <div id="rankLeaderboard" class="summary-list"></div>
+    <pre id="rankOutput">{ "hint": "Add candidates or upload files and click Score & Rank Candidates." }</pre>
+  </div>
+
+  <!-- Agent 05: Interview Question Generator -->
+  <div id="panel-interview" class="panel">
+    <p class="hint">Generate tailored interview questions &amp; rubrics (<code>POST /api/generate-questions</code>)</p>
+    <div class="actions" style="margin-top: 0;">
+      <button type="button" class="tab-btn" onclick="loadIntoInterview()">Load JD, Resume &amp; Screening from Agents 01–03</button>
+      <span id="iqLoadHint" class="status"></span>
+    </div>
+    <div class="grid">
+      <div>
+        <label for="iqJdInput">Job Description (text or JSON)</label>
+        <textarea id="iqJdInput" placeholder="Paste JD text or analyzed JD JSON..."></textarea>
+      </div>
+      <div>
+        <label for="iqResumeInput">Candidate Resume (optional text, JSON, or file below)</label>
+        <textarea id="iqResumeInput" placeholder="Optional: paste resume text or parsed JSON..."></textarea>
+      </div>
+    </div>
+    <div class="grid">
+      <div>
+        <label for="iqCount">Question Count (1–20)</label>
+        <input type="number" id="iqCount" min="1" max="20" value="6" />
+      </div>
+      <div>
+        <label for="iqFocus">Focus Areas (optional, comma-separated)</label>
+        <input type="text" id="iqFocus" placeholder="e.g., Flask APIs, MongoDB indexing, system design" />
+      </div>
+    </div>
+    <div class="file-row">
+      <input type="file" id="iqFile" accept=".pdf,.docx,.txt" />
+      <button type="button" class="tab-btn" onclick="document.getElementById('iqFile').value = ''">Clear File</button>
+    </div>
+    <div class="actions">
+      <button id="iqBtn" class="primary" onclick="generateQuestions()">Generate Interview Questions</button>
+      <span id="iqStatus" class="status"></span>
+    </div>
+    <div id="iqPreview" class="summary-list"></div>
+    <pre id="iqOutput">{ "hint": "Provide a job description (and optional resume) and click Generate Interview Questions." }</pre>
+  </div>
+
+  <!-- Agent 06: Recruitment Communication -->
+  <div id="panel-comm" class="panel">
+    <p class="hint">Draft tailored candidate emails (<code>POST /api/draft-communication</code>)</p>
+    <div class="actions" style="margin-top: 0;">
+      <button type="button" class="tab-btn" onclick="loadIntoComm()">Load JD, Candidate &amp; Assessment from Agents 01–04</button>
+      <span id="commLoadHint" class="status"></span>
+    </div>
+    <div class="grid">
+      <div>
+        <label for="commType">Message Type</label>
+        <select id="commType">
+          <option value="interview_invitation">Interview Invitation</option>
+          <option value="follow_up">Follow Up</option>
+          <option value="screening_update">Screening Update</option>
+          <option value="offer">Offer</option>
+          <option value="rejection">Rejection</option>
+        </select>
+      </div>
+      <div>
+        <label for="commTone">Tone</label>
+        <select id="commTone">
+          <option value="professional">Professional</option>
+          <option value="warm">Warm</option>
+          <option value="concise">Concise</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid">
+      <div>
+        <label for="commJdInput">Job Description (text or JSON)</label>
+        <textarea id="commJdInput" placeholder="Paste JD text or analyzed JD JSON..."></textarea>
+      </div>
+      <div>
+        <label for="commCandInput">Candidate Details / Resume (text or JSON)</label>
+        <textarea id="commCandInput" placeholder="Paste candidate resume text or parsed resume JSON..."></textarea>
+      </div>
+    </div>
+    <label for="commNotes">Recruiter Notes (optional — e.g. interview slot, interviewer, offer details)</label>
+    <input type="text" id="commNotes" placeholder="e.g., Technical round on Tuesday at 11:00 AM IST via Google Meet" />
+    <div class="actions">
+      <button id="commBtn" class="primary" onclick="draftCommunication()">Draft Email</button>
+      <span id="commStatus" class="status"></span>
+    </div>
+    <div id="commPreview" class="summary-list"></div>
+    <pre id="commOutput">{ "hint": "Select message type, provide JD & candidate details, and click Draft Email." }</pre>
+  </div>
+
+  <!-- Full LangGraph Pipeline -->
+  <div id="panel-pipeline" class="panel">
+    <p class="hint">Run the full LangGraph workflow across Agents 01 → 06 in one request (<code>POST /api/run-pipeline</code>)</p>
+    <div class="actions" style="margin-top: 0;">
+      <button type="button" class="tab-btn" onclick="addCandidateCard('pipeCandidatesContainer')">+ Add Candidate</button>
+      <span class="hint">Provide JD + 1 or more candidates (text or uploaded files).</span>
+    </div>
+    <label for="pipeJdInput">Job Description (text or JSON)</label>
+    <textarea id="pipeJdInput" style="min-height: 120px;" placeholder="Paste the full job description..."></textarea>
+    <div class="grid">
+      <div>
+        <label for="pipeCount">Interview Questions per Advancing Candidate (1–20)</label>
+        <input type="number" id="pipeCount" min="1" max="20" value="5" />
+      </div>
+      <div>
+        <label for="pipeTone">Communication Tone</label>
+        <select id="pipeTone">
+          <option value="professional">Professional</option>
+          <option value="warm">Warm</option>
+          <option value="concise">Concise</option>
+        </select>
+      </div>
+    </div>
+    <div class="file-row">
+      <div>
+        <span class="hint">Upload multiple candidate resumes (.pdf, .docx, .txt)</span><br />
+        <input type="file" id="pipeFiles" accept=".pdf,.docx,.txt" multiple />
+      </div>
+      <button type="button" class="tab-btn" onclick="document.getElementById('pipeFiles').value = ''">Clear Files</button>
+    </div>
+    <div id="pipeCandidatesContainer"></div>
+    <div class="actions">
+      <button id="pipeBtn" class="primary pipeline-btn" onclick="runPipeline()">Run Complete LangGraph Pipeline</button>
+      <span id="pipeStatus" class="status"></span>
+    </div>
+    <div id="pipeSummary" class="summary-list"></div>
+    <pre id="pipeOutput">{ "hint": "Provide a job description and candidates, then click Run Complete LangGraph Pipeline." }</pre>
+  </div>
+
+  <script>
+    let lastAnalyzedJD = null;
+    let lastParsedResume = null;
+    let lastScreeningResult = null;
+    let lastRankingResult = null;
+    let candidateCardCounter = 0;
+
+    function switchTab(name, el) {
+      document.querySelectorAll(".tabs .tab-btn").forEach(btn => btn.classList.remove("active"));
+      el.classList.add("active");
+      document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+      document.getElementById("panel-" + name).classList.add("active");
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text == null ? "" : String(text);
+      return div.innerHTML;
+    }
+
+    function tryParseJsonObject(raw) {
+      const trimmed = raw.trim();
+      if (!trimmed.startsWith("{")) return raw;
+      try {
+        const parsed = JSON.parse(trimmed);
+        return (parsed && typeof parsed === "object" && !Array.isArray(parsed)) ? parsed : raw;
+      } catch (_e) {
+        return raw;
+      }
+    }
+
+    async function renderFetch(btn, statusEl, outputEl, url, fetchOpts, workingLabel, onSuccess) {
+      btn.disabled = true;
+      statusEl.className = "status";
+      statusEl.textContent = workingLabel;
+      try {
+        const res = await fetch(url, fetchOpts);
+        const data = await res.json();
+        outputEl.textContent = JSON.stringify(data, null, 2);
+        if (!res.ok) {
+          statusEl.className = "status error";
+          statusEl.textContent = `HTTP ${res.status}`;
+        } else {
+          statusEl.textContent = "Done (HTTP 200)";
+          if (onSuccess && data && data.data) onSuccess(data.data);
+        }
+      } catch (err) {
+        statusEl.className = "status error";
+        statusEl.textContent = "Request failed";
+        outputEl.textContent = JSON.stringify({ success: false, error: String(err) }, null, 2);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function analyzeJD() {
+      renderFetch(
+        document.getElementById("jdBtn"),
+        document.getElementById("jdStatus"),
+        document.getElementById("jdOutput"),
+        "/api/analyze-job",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ job_description: document.getElementById("jdInput").value })
+        },
+        "Analyzing...",
+        (data) => { lastAnalyzedJD = data; }
+      );
+    }
+
+    function parseResume() {
+      const fileInput = document.getElementById("resumeFile");
+      let fetchOpts;
+      if (fileInput.files && fileInput.files.length > 0) {
+        const fd = new FormData();
+        fd.append("file", fileInput.files[0]);
+        fetchOpts = { method: "POST", body: fd };
+      } else {
+        fetchOpts = {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ resume_text: document.getElementById("resumeInput").value })
+        };
+      }
+      renderFetch(
+        document.getElementById("resumeBtn"),
+        document.getElementById("resumeStatus"),
+        document.getElementById("resumeOutput"),
+        "/api/parse-resume",
+        fetchOpts,
+        "Parsing...",
+        (data) => { lastParsedResume = data; }
+      );
+    }
+
+    function getBestJDValue() {
+      if (lastAnalyzedJD) return JSON.stringify(lastAnalyzedJD, null, 2);
+      return document.getElementById("jdInput").value.trim();
+    }
+
+    function getBestResumeValue() {
+      if (lastParsedResume) return JSON.stringify(lastParsedResume, null, 2);
+      return document.getElementById("resumeInput").value.trim();
+    }
+
+    function loadIntoScreener() {
+      const hint = document.getElementById("loadHint");
+      const jdVal = getBestJDValue();
+      const resVal = getBestResumeValue();
+      if (jdVal) document.getElementById("screenJdInput").value = jdVal;
+      if (resVal) document.getElementById("screenResumeInput").value = resVal;
+      hint.className = (!jdVal && !resVal) ? "status error" : "status";
+      hint.textContent = (!jdVal && !resVal) ? "Run Agent 01 or 02 first, or paste manually." : "Loaded available data.";
+    }
+
+    function screenCandidate() {
+      const jdRaw = document.getElementById("screenJdInput").value;
+      const resumeRaw = document.getElementById("screenResumeInput").value;
+      const fileInput = document.getElementById("screenResumeFile");
+      const badge = document.getElementById("screenBadge");
+      badge.innerHTML = "";
+
+      let fetchOpts;
+      if (fileInput.files && fileInput.files.length > 0) {
+        const fd = new FormData();
+        fd.append("job_description", jdRaw);
+        fd.append("file", fileInput.files[0]);
+        fetchOpts = { method: "POST", body: fd };
+      } else {
+        fetchOpts = {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            job_description: tryParseJsonObject(jdRaw),
+            resume: tryParseJsonObject(resumeRaw)
+          })
+        };
+      }
+
+      renderFetch(
+        document.getElementById("screenBtn"),
+        document.getElementById("screenStatus"),
+        document.getElementById("screenOutput"),
+        "/api/screen-candidate",
+        fetchOpts,
+        "Screening...",
+        (data) => {
+          lastScreeningResult = data;
+          if (data.decision) {
+            badge.innerHTML = `<span class="badge ${escapeHtml(data.decision)}">${escapeHtml(data.decision.replace("_", " "))}</span>`;
+          }
+        }
+      );
+    }
+
+    function addCandidateCard(containerId, initialId = "", initialResume = "") {
+      candidateCardCounter += 1;
+      const container = document.getElementById(containerId);
+      const card = document.createElement("div");
+      card.className = "cand-card";
+      card.innerHTML = `
+        <div class="cand-header">
+          <input type="text" class="cand-id" placeholder="Candidate Name or ID (e.g., Candidate ${candidateCardCounter})" />
+          <button type="button" class="tab-btn" onclick="this.closest('.cand-card').remove()">Remove</button>
+        </div>
+        <textarea class="cand-resume" style="min-height: 110px;" placeholder="Paste candidate resume text or JSON..."></textarea>
+      `;
+      card.querySelector(".cand-id").value = initialId;
+      card.querySelector(".cand-resume").value = initialResume;
+      container.appendChild(card);
+      return card;
+    }
+
+    function loadIntoCandidateContainer(jdId, containerId, hintId) {
+      const hint = document.getElementById(hintId);
+      const jdVal = getBestJDValue();
+      const resVal = getBestResumeValue();
+      if (jdVal) document.getElementById(jdId).value = jdVal;
+
+      const candName = (lastParsedResume && lastParsedResume.full_name) ? lastParsedResume.full_name : "Candidate 1";
+      if (resVal) {
+        const cards = document.querySelectorAll(`#${containerId} .cand-card`);
+        if (cards.length === 1 && !cards[0].querySelector(".cand-resume").value.trim()) {
+          cards[0].querySelector(".cand-id").value = candName;
+          cards[0].querySelector(".cand-resume").value = resVal;
+        } else {
+          addCandidateCard(containerId, candName, resVal);
+        }
+      }
+      hint.className = (!jdVal && !resVal) ? "status error" : "status";
+      hint.textContent = (!jdVal && !resVal) ? "Run Agent 01 or 02 first." : "Loaded available data.";
+    }
+
+    function collectCandidates(containerId, includeScreening = false) {
+      const list = [];
+      document.querySelectorAll(`#${containerId} .cand-card`).forEach((card, idx) => {
+        const cid = card.querySelector(".cand-id").value.trim();
+        const resVal = card.querySelector(".cand-resume").value;
+        if (resVal.trim()) {
+          const entry = {
+            candidate_id: cid || `Candidate ${idx + 1}`,
+            resume: tryParseJsonObject(resVal)
+          };
+          if (includeScreening && idx === 0 && lastScreeningResult) {
+            entry.screening = lastScreeningResult;
+          }
+          list.push(entry);
+        }
+      });
+      return list;
+    }
+
+    function rankCandidates() {
+      const jdRaw = document.getElementById("rankJdInput").value;
+      const fileInput = document.getElementById("rankFiles");
+      const leaderboard = document.getElementById("rankLeaderboard");
+      leaderboard.innerHTML = "";
+      const textCandidates = collectCandidates("rankCandidatesContainer", true);
+
+      let fetchOpts;
+      if (fileInput.files && fileInput.files.length > 0) {
+        const fd = new FormData();
+        fd.append("job_description", jdRaw);
+        for (const f of fileInput.files) fd.append("files", f);
+        if (textCandidates.length > 0) fd.append("candidates", JSON.stringify(textCandidates));
+        fetchOpts = { method: "POST", body: fd };
+      } else {
+        fetchOpts = {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            job_description: tryParseJsonObject(jdRaw),
+            candidates: textCandidates
+          })
+        };
+      }
+
+      renderFetch(
+        document.getElementById("rankBtn"),
+        document.getElementById("rankStatus"),
+        document.getElementById("rankOutput"),
+        "/api/rank-candidates",
+        fetchOpts,
+        "Scoring & Ranking...",
+        (data) => {
+          lastRankingResult = data;
+          if (Array.isArray(data.ranked_candidates)) {
+            leaderboard.innerHTML = data.ranked_candidates.map(c => {
+              const label = (c.recommendation || "").replace("_", " ");
+              return `<div class="summary-card summary-row">
+                <strong>#${escapeHtml(c.rank)} ${escapeHtml(c.candidate_id)}</strong>
+                <span>Score: <strong>${escapeHtml(c.overall_score)}/100</strong> <span class="badge ${escapeHtml(c.recommendation)}">${escapeHtml(label)}</span></span>
+              </div>`;
+            }).join("");
+          }
+        }
+      );
+    }
+
+    function loadIntoInterview() {
+      const hint = document.getElementById("iqLoadHint");
+      const jdVal = getBestJDValue();
+      const resVal = getBestResumeValue();
+      if (jdVal) document.getElementById("iqJdInput").value = jdVal;
+      if (resVal) document.getElementById("iqResumeInput").value = resVal;
+      hint.className = !jdVal ? "status error" : "status";
+      hint.textContent = !jdVal ? "Run Agent 01 first, or paste JD manually." : "Loaded available data.";
+    }
+
+    function generateQuestions() {
+      const jdRaw = document.getElementById("iqJdInput").value;
+      const resumeRaw = document.getElementById("iqResumeInput").value;
+      const count = parseInt(document.getElementById("iqCount").value, 10) || 6;
+      const focus = document.getElementById("iqFocus").value.trim();
+      const fileInput = document.getElementById("iqFile");
+      const preview = document.getElementById("iqPreview");
+      preview.innerHTML = "";
+
+      let fetchOpts;
+      if (fileInput.files && fileInput.files.length > 0) {
+        const fd = new FormData();
+        fd.append("job_description", jdRaw);
+        fd.append("file", fileInput.files[0]);
+        fd.append("question_count", String(count));
+        if (focus) fd.append("focus_areas", focus);
+        fetchOpts = { method: "POST", body: fd };
+      } else {
+        const body = {
+          job_description: tryParseJsonObject(jdRaw),
+          question_count: count
+        };
+        if (resumeRaw.trim()) body.resume = tryParseJsonObject(resumeRaw);
+        if (lastScreeningResult) body.screening = lastScreeningResult;
+        if (focus) body.focus_areas = focus;
+        fetchOpts = {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        };
+      }
+
+      renderFetch(
+        document.getElementById("iqBtn"),
+        document.getElementById("iqStatus"),
+        document.getElementById("iqOutput"),
+        "/api/generate-questions",
+        fetchOpts,
+        "Generating Questions...",
+        (data) => {
+          if (Array.isArray(data.questions)) {
+            preview.innerHTML = data.questions.map((q, idx) => `
+              <div class="summary-card">
+                <div class="summary-row">
+                  <strong>Q${idx + 1}. ${escapeHtml(q.skill_targeted || q.category)}</strong>
+                  <span><span class="badge ${escapeHtml(q.difficulty)}">${escapeHtml(q.difficulty)}</span> <code>${escapeHtml(q.category)}</code></span>
+                </div>
+                <p style="margin: 8px 0 4px;">${escapeHtml(q.question)}</p>
+                ${q.follow_up_question ? `<div class="hint">Follow-up: ${escapeHtml(q.follow_up_question)}</div>` : ""}
+              </div>
+            `).join("");
+          }
+        }
+      );
+    }
+
+    function loadIntoComm() {
+      const hint = document.getElementById("commLoadHint");
+      const jdVal = getBestJDValue();
+      const resVal = getBestResumeValue();
+      if (jdVal) document.getElementById("commJdInput").value = jdVal;
+      if (resVal) document.getElementById("commCandInput").value = resVal;
+      hint.className = (!jdVal && !resVal) ? "status error" : "status";
+      hint.textContent = (!jdVal && !resVal) ? "Run Agent 01 or 02 first." : "Loaded available data.";
+    }
+
+    function draftCommunication() {
+      const preview = document.getElementById("commPreview");
+      preview.innerHTML = "";
+      const body = {
+        message_type: document.getElementById("commType").value,
+        tone: document.getElementById("commTone").value,
+        job_description: tryParseJsonObject(document.getElementById("commJdInput").value),
+        candidate: tryParseJsonObject(document.getElementById("commCandInput").value),
+        custom_notes: document.getElementById("commNotes").value
+      };
+      if (lastScreeningResult || lastRankingResult) {
+        body.assessment = lastRankingResult || lastScreeningResult;
+      }
+
+      renderFetch(
+        document.getElementById("commBtn"),
+        document.getElementById("commStatus"),
+        document.getElementById("commOutput"),
+        "/api/draft-communication",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        },
+        "Drafting Email...",
+        (data) => {
+          preview.innerHTML = `<div class="summary-card">
+            <div><strong>To:</strong> ${escapeHtml(data.recipient_name || "Candidate")} ${data.recipient_email ? `&lt;${escapeHtml(data.recipient_email)}&gt;` : ""}</div>
+            <div style="margin-top:4px;"><strong>Subject:</strong> ${escapeHtml(data.subject)}</div>
+            <pre style="margin-top:10px;">${escapeHtml(data.body)}</pre>
+          </div>`;
+        }
+      );
+    }
+
+    function runPipeline() {
+      const jdRaw = document.getElementById("pipeJdInput").value;
+      const count = parseInt(document.getElementById("pipeCount").value, 10) || 5;
+      const tone = document.getElementById("pipeTone").value;
+      const fileInput = document.getElementById("pipeFiles");
+      const summary = document.getElementById("pipeSummary");
+      summary.innerHTML = "";
+
+      const textCandidates = collectCandidates("pipeCandidatesContainer", false);
+      let fetchOpts;
+      if (fileInput.files && fileInput.files.length > 0) {
+        const fd = new FormData();
+        fd.append("job_description", jdRaw);
+        fd.append("question_count", String(count));
+        fd.append("tone", tone);
+        for (const f of fileInput.files) fd.append("files", f);
+        if (textCandidates.length > 0) fd.append("candidates", JSON.stringify(textCandidates));
+        fetchOpts = { method: "POST", body: fd };
+      } else {
+        fetchOpts = {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            job_description: tryParseJsonObject(jdRaw),
+            candidates: textCandidates,
+            question_count: count,
+            tone: tone
+          })
+        };
+      }
+
+      renderFetch(
+        document.getElementById("pipeBtn"),
+        document.getElementById("pipeStatus"),
+        document.getElementById("pipeOutput"),
+        "/api/run-pipeline",
+        fetchOpts,
+        "Running Full LangGraph Pipeline...",
+        (data) => {
+          const steps = Array.isArray(data.executed_steps) ? data.executed_steps.join(" → ") : "";
+          const ranked = (data.ranking_result && Array.isArray(data.ranking_result.ranked_candidates))
+            ? data.ranking_result.ranked_candidates
+            : [];
+          const cardsHtml = ranked.map(c => {
+            const screen = (data.screening_results || {})[c.candidate_id] || {};
+            const email = (data.communications || {})[c.candidate_id] || {};
+            const iq = (data.interview_plans || {})[c.candidate_id];
+            const qCount = iq && Array.isArray(iq.questions) ? iq.questions.length : 0;
+            return `<div class="summary-card">
+              <div class="summary-row">
+                <strong>#${escapeHtml(c.rank)} ${escapeHtml(c.candidate_id)}</strong>
+                <span>
+                  Score: <strong>${escapeHtml(c.overall_score)}/100</strong>
+                  <span class="badge ${escapeHtml(screen.decision || '')}">${escapeHtml((screen.decision || '').replace('_', ' '))}</span>
+                  <span class="badge ${escapeHtml(c.recommendation)}">${escapeHtml((c.recommendation || '').replace('_', ' '))}</span>
+                </span>
+              </div>
+              <div class="hint" style="margin-top:6px;">
+                Interview Questions: ${qCount} &nbsp;|&nbsp; Drafted Email: ${escapeHtml(email.message_type || '')} — "${escapeHtml(email.subject || '')}"
+              </div>
+            </div>`;
+          }).join("");
+          summary.innerHTML = `<div class="summary-card"><strong>LangGraph Steps:</strong> <span class="hint">${escapeHtml(steps)}</span></div>` + cardsHtml;
+        }
+      );
+    }
+
+    addCandidateCard("rankCandidatesContainer");
+    addCandidateCard("pipeCandidatesContainer");
+  </script>
+</body>
+</html>
