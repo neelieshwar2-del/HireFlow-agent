@@ -6,6 +6,8 @@ export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB (matches document_
 export const MAX_CANDIDATES_PER_BATCH = 20; // matches candidate_ranker.py & pipeline.py
 export const ALLOWED_FILE_EXTENSIONS = [".pdf", ".docx", ".txt"];
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
+
 export class ApiError extends Error {
   constructor(message, status, retryable = false) {
     super(message);
@@ -55,6 +57,7 @@ export function configureApiAuth(getToken, onUnauthorized) {
 }
 
 async function requestApi(url, options = {}) {
+  const fullUrl = url.startsWith("http") ? url : `${API_BASE_URL}${url}`;
   const token = authTokenGetter?.();
   const headers = { ...(options.headers || {}) };
   if (token && !headers.Authorization) {
@@ -63,7 +66,7 @@ async function requestApi(url, options = {}) {
 
   let response;
   try {
-    response = await fetch(url, { ...options, headers });
+    response = await fetch(fullUrl, { ...options, headers });
   } catch (err) {
     throw new ApiError(
       "Unable to reach the HireFlow Flask backend on /api. Ensure the Flask server is running.",

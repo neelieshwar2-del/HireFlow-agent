@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import os
 from typing import Optional
 
 from dotenv import load_dotenv
-from flask import Flask, Response, jsonify
+from flask import Flask, Response, jsonify, request
 
 from app.agents.candidate_ranker import CandidateRankerAgent
 from app.agents.candidate_screener import CandidateScreenerAgent
@@ -79,6 +80,21 @@ def create_app(
     app.register_blueprint(web_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(api_bp)
+
+    @app.before_request
+    def handle_cors_preflight() -> Optional[tuple[Response, int]]:
+        if request.method == "OPTIONS" and request.path.startswith("/api/"):
+            return jsonify({"success": True}), 200
+        return None
+
+    @app.after_request
+    def add_cors_headers(response: Response) -> Response:
+        if request.path.startswith("/api/"):
+            allowed_origin = os.getenv("FRONTEND_URL", "").strip() or "*"
+            response.headers["Access-Control-Allow-Origin"] = allowed_origin
+            response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, DELETE, OPTIONS"
+        return response
 
     @app.errorhandler(404)
     def handle_not_found(_error: Exception) -> tuple[Response, int]:
