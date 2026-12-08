@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Literal, Optional, Sequence, TypedDict, Union
 
 from langgraph.graph import END, START, StateGraph
@@ -181,11 +182,15 @@ class HireFlowPipeline:
         }
 
     def _node_parse_resumes(self, state: HireFlowGraphState) -> dict[str, Any]:
+        entries = state["raw_candidates"]
         parsed: dict[str, dict[str, Any]] = {}
-        for entry in state["raw_candidates"]:
-            cid = entry["candidate_id"]
-            res = self.resume_parser.parse(entry["resume_text"])
-            parsed[cid] = res.model_dump()
+        with ThreadPoolExecutor(max_workers=min(5, len(entries))) as pool:
+            futures = {
+                entry["candidate_id"]: pool.submit(self.resume_parser.parse, entry["resume_text"])
+                for entry in entries
+            }
+            for cid, fut in futures.items():
+                parsed[cid] = fut.result().model_dump()
 
         return {
             "parsed_resumes": parsed,
@@ -194,10 +199,15 @@ class HireFlowPipeline:
 
     def _node_screen_candidates(self, state: HireFlowGraphState) -> dict[str, Any]:
         jd_dict = state["job_analysis"]
+        items = list(state["parsed_resumes"].items())
         screened: dict[str, dict[str, Any]] = {}
-        for cid, resume_dict in state["parsed_resumes"].items():
-            res = self.screener.screen(jd_dict, resume_dict)
-            screened[cid] = res.model_dump()
+        with ThreadPoolExecutor(max_workers=min(5, len(items))) as pool:
+            futures = {
+                cid: pool.submit(self.screener.screen, jd_dict, resume_dict)
+                for cid, resume_dict in items
+            }
+            for cid, fut in futures.items():
+                screened[cid] = fut.result().model_dump()
 
         return {
             "screening_results": screened,
@@ -235,18 +245,26 @@ class HireFlowPipeline:
     def _node_generate_interviews(self, state: HireFlowGraphState) -> dict[str, Any]:
         jd_dict = state["job_analysis"]
         question_count = state.get("question_count", DEFAULT_PIPELINE_QUESTION_COUNT)
+        advancing = [
+            (cid, screening_dict)
+            for cid, screening_dict in state["screening_results"].items()
+            if screening_dict.get("decision") in {"shortlisted", "needs_review"}
+        ]
         plans: dict[str, dict[str, Any]] = {}
-
-        for cid, screening_dict in state["screening_results"].items():
-            if screening_dict.get("decision") in {"shortlisted", "needs_review"}:
-                resume_dict = state["parsed_resumes"][cid]
-                plan = self.interview_generator.generate(
-                    job_description=jd_dict,
-                    resume=resume_dict,
-                    screening=screening_dict,
-                    question_count=question_count,
-                )
-                plans[cid] = plan.model_dump()
+        if advancing:
+            with ThreadPoolExecutor(max_workers=min(5, len(advancing))) as pool:
+                futures = {
+                    cid: pool.submit(
+                        self.interview_generator.generate,
+                        job_description=jd_dict,
+                        resume=state["parsed_resumes"][cid],
+                        screening=screening_dict,
+                        question_count=question_count,
+                    )
+                    for cid, screening_dict in advancing
+                }
+                for cid, fut in futures.items():
+                    plans[cid] = fut.result().model_dump()
 
         return {
             "interview_plans": plans,
@@ -260,24 +278,28 @@ class HireFlowPipeline:
             item["candidate_id"]: item
             for item in state.get("ranking_result", {}).get("ranked_candidates", [])
         }
+        items = list(state["parsed_resumes"].items())
         emails: dict[str, dict[str, Any]] = {}
-
-        for cid, resume_dict in state["parsed_resumes"].items():
-            screening_dict = state["screening_results"].get(cid, {})
-            decision = screening_dict.get("decision", "screening_update")
-            msg_type = _DECISION_TO_MESSAGE_TYPE.get(decision, "screening_update")
-            assessment_ctx = {
-                "screening": screening_dict,
-                "ranking": scores_by_id.get(cid, {}),
-            }
-            email = self.communication_agent.draft(
-                message_type=msg_type,
-                job_description=jd_dict,
-                candidate=resume_dict,
-                assessment=assessment_ctx,
-                tone=tone,
-            )
-            emails[cid] = email.model_dump()
+        with ThreadPoolExecutor(max_workers=min(5, len(items))) as pool:
+            futures = {}
+            for cid, resume_dict in items:
+                screening_dict = state["screening_results"].get(cid, {})
+                decision = screening_dict.get("decision", "screening_update")
+                msg_type = _DECISION_TO_MESSAGE_TYPE.get(decision, "screening_update")
+                assessment_ctx = {
+                    "screening": screening_dict,
+                    "ranking": scores_by_id.get(cid, {}),
+                }
+                futures[cid] = pool.submit(
+                    self.communication_agent.draft,
+                    message_type=msg_type,
+                    job_description=jd_dict,
+                    candidate=resume_dict,
+                    assessment=assessment_ctx,
+                    tone=tone,
+                )
+            for cid, fut in futures.items():
+                emails[cid] = fut.result().model_dump()
 
         return {
             "communications": emails,
