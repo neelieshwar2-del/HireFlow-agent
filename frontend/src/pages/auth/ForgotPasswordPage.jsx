@@ -1,11 +1,10 @@
 import React, { useState } from "react";
 import { ArrowLeft, CheckCircle2, Loader2, Mail } from "lucide-react";
-import { forgotPassword } from "../../api/client";
 import ErrorAlert from "../../components/ErrorAlert";
 import { useAuth } from "../../context/AuthContext";
 
 export default function ForgotPasswordPage() {
-  const { setAuthView } = useAuth();
+  const { sendPasswordReset, setAuthView } = useAuth();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -20,7 +19,7 @@ export default function ForgotPasswordPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await forgotPassword(email.trim());
+      const res = await sendPasswordReset(email.trim());
       setSentMessage(res.message);
     } catch (err) {
       setError(err);

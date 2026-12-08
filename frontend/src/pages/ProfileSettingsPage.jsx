@@ -1,12 +1,11 @@
 import React, { useState } from "react";
 import { CheckCircle2, KeyRound, Loader2, ShieldCheck, User } from "lucide-react";
-import { changePassword, updateProfile } from "../api/client";
 import Badge from "../components/Badge";
 import ErrorAlert from "../components/ErrorAlert";
 import { useAuth } from "../context/AuthContext";
 
 export default function ProfileSettingsPage() {
-  const { user, updateUserLocal } = useAuth();
+  const { user, updateProfileDetails, changeUserPassword } = useAuth();
   const [fullName, setFullName] = useState(user?.full_name || "");
   const [company, setCompany] = useState(user?.company || "");
   const [roleTitle, setRoleTitle] = useState(user?.role_title || "");
@@ -27,8 +26,7 @@ export default function ProfileSettingsPage() {
     setProfileError(null);
     setProfileSaved(false);
     try {
-      const updated = await updateProfile({ fullName, company, roleTitle });
-      updateUserLocal(updated);
+      await updateProfileDetails({ fullName, company, roleTitle });
       setProfileSaved(true);
     } catch (err) {
       setProfileError(err);
@@ -43,7 +41,7 @@ export default function ProfileSettingsPage() {
     setPwdError(null);
     setPwdSaved("");
     try {
-      const res = await changePassword({ currentPassword, newPassword, confirmPassword });
+      const res = await changeUserPassword({ currentPassword, newPassword });
       setPwdSaved(res.message);
       setCurrentPassword("");
       setNewPassword("");

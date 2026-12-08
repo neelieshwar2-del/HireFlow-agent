@@ -1,16 +1,30 @@
 import React, { useState } from "react";
 import { Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
 import ErrorAlert from "../../components/ErrorAlert";
+import GoogleSignInButton from "../../components/GoogleSignInButton";
 import { useAuth } from "../../context/AuthContext";
 
 export default function LoginPage() {
-  const { login, setAuthView } = useAuth();
+  const { login, signInWithGoogle, oauthError, setOauthError, setAuthView } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState(null);
+
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setOauthError(null);
+    setGoogleLoading(true);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      setError({ message: err.message || "Google sign-in failed.", status: 400 });
+      setGoogleLoading(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -46,7 +60,7 @@ export default function LoginPage() {
           onSubmit={handleSubmit}
           className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6 space-y-4 shadow-xl"
         >
-          <ErrorAlert error={error} />
+          <ErrorAlert error={error || oauthError} />
 
           <div>
             <label className="block text-sm font-semibold text-slate-200 mb-1.5">
@@ -111,12 +125,18 @@ export default function LoginPage() {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || googleLoading}
             className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-sm font-semibold text-white transition"
           >
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
             {loading ? "Signing in..." : "Sign in"}
           </button>
+
+          <GoogleSignInButton
+            onClick={handleGoogleSignIn}
+            loading={googleLoading}
+            disabled={loading}
+          />
 
           <p className="text-center text-xs text-slate-400 pt-2 border-t border-slate-800">
             Don&apos;t have an account?{" "}

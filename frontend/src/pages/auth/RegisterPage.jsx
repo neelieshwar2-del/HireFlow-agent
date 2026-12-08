@@ -1,10 +1,11 @@
 import React, { useState } from "react";
 import { CheckCircle2, Eye, EyeOff, Loader2, Lock, Mail, User } from "lucide-react";
 import ErrorAlert from "../../components/ErrorAlert";
+import GoogleSignInButton from "../../components/GoogleSignInButton";
 import { useAuth } from "../../context/AuthContext";
 
 export default function RegisterPage() {
-  const { register, setAuthView } = useAuth();
+  const { register, signInWithGoogle, oauthError, setOauthError, setAuthView } = useAuth();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -12,8 +13,21 @@ export default function RegisterPage() {
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState(null);
   const [verificationSent, setVerificationSent] = useState(false);
+
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setOauthError(null);
+    setGoogleLoading(true);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      setError({ message: err.message || "Google sign-up failed.", status: 400 });
+      setGoogleLoading(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -100,7 +114,7 @@ export default function RegisterPage() {
           onSubmit={handleSubmit}
           className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6 space-y-4 shadow-xl"
         >
-          <ErrorAlert error={error} />
+          <ErrorAlert error={error || oauthError} />
 
           <div>
             <label className="block text-sm font-semibold text-slate-200 mb-1.5">Full Name</label>
@@ -186,12 +200,18 @@ export default function RegisterPage() {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || googleLoading}
             className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-sm font-semibold text-white transition"
           >
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
             {loading ? "Creating account..." : "Create account"}
           </button>
+
+          <GoogleSignInButton
+            onClick={handleGoogleSignIn}
+            loading={googleLoading}
+            disabled={loading}
+          />
 
           <p className="text-center text-xs text-slate-400 pt-2 border-t border-slate-800">
             Already have an account?{" "}

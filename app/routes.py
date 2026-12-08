@@ -560,8 +560,14 @@ def list_history() -> Tuple[Response, int]:
         rows = getattr(res, "data", None) or []
     except AuthConfigurationError as exc:
         return _error_response(str(exc), 503)
-    except Exception:
-        logger.warning("Failed to fetch user analysis history.")
+    except Exception as exc:
+        msg = str(exc).lower()
+        if "does not exist" in msg or "pgrst205" in msg or "could not find the table" in msg:
+            return _error_response(
+                "Analysis history table is not provisioned yet. Run supabase/schema.sql in your Supabase SQL Editor.",
+                503,
+            )
+        logger.warning("Failed to fetch user analysis history: %s", type(exc).__name__)
         return _error_response("Unable to load analysis history.", 500)
 
     return jsonify({"success": True, "data": rows}), 200

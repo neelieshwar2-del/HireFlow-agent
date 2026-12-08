@@ -16,14 +16,17 @@ create table if not exists public.profiles (
 
 alter table public.profiles enable row level security;
 
+drop policy if exists "Users can view their own profile" on public.profiles;
 create policy "Users can view their own profile"
   on public.profiles for select
   using (auth.uid() = id);
 
+drop policy if exists "Users can insert their own profile" on public.profiles;
 create policy "Users can insert their own profile"
   on public.profiles for insert
   with check (auth.uid() = id);
 
+drop policy if exists "Users can update their own profile" on public.profiles;
 create policy "Users can update their own profile"
   on public.profiles for update
   using (auth.uid() = id)
@@ -39,7 +42,7 @@ begin
   insert into public.profiles (id, full_name, email)
   values (
     new.id,
-    coalesce(new.raw_user_meta_data->>'full_name', ''),
+    coalesce(new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'name', ''),
     coalesce(new.email, '')
   )
   on conflict (id) do nothing;
@@ -67,14 +70,17 @@ create index if not exists idx_job_analyses_user_created
 
 alter table public.job_analyses enable row level security;
 
+drop policy if exists "Users can view their own job analyses" on public.job_analyses;
 create policy "Users can view their own job analyses"
   on public.job_analyses for select
   using (auth.uid() = user_id);
 
+drop policy if exists "Users can insert their own job analyses" on public.job_analyses;
 create policy "Users can insert their own job analyses"
   on public.job_analyses for insert
   with check (auth.uid() = user_id);
 
+drop policy if exists "Users can delete their own job analyses" on public.job_analyses;
 create policy "Users can delete their own job analyses"
   on public.job_analyses for delete
   using (auth.uid() = user_id);
@@ -95,14 +101,17 @@ create index if not exists idx_analysis_history_user_created
 
 alter table public.analysis_history enable row level security;
 
+drop policy if exists "Users can view their own analysis history" on public.analysis_history;
 create policy "Users can view their own analysis history"
   on public.analysis_history for select
   using (auth.uid() = user_id);
 
+drop policy if exists "Users can insert their own analysis history" on public.analysis_history;
 create policy "Users can insert their own analysis history"
   on public.analysis_history for insert
   with check (auth.uid() = user_id);
 
+drop policy if exists "Users can delete their own analysis history" on public.analysis_history;
 create policy "Users can delete their own analysis history"
   on public.analysis_history for delete
   using (auth.uid() = user_id);
