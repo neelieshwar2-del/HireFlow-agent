@@ -7,6 +7,7 @@ export const MAX_CANDIDATES_PER_BATCH = 20; // matches candidate_ranker.py & pip
 export const ALLOWED_FILE_EXTENSIONS = [".pdf", ".docx", ".txt"];
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
+const RENDER_DIRECT_URL = "https://hireflow-agent-kn44.onrender.com";
 
 export class ApiError extends Error {
   constructor(message, status, retryable = false) {
@@ -57,7 +58,11 @@ export function configureApiAuth(getToken, onUnauthorized) {
 }
 
 async function requestApi(url, options = {}) {
-  const fullUrl = url.startsWith("http") ? url : `${API_BASE_URL}${url}`;
+  const isVercelProd =
+    typeof window !== "undefined" && window.location.hostname.endsWith("vercel.app");
+  const base =
+    API_BASE_URL || (isVercelProd && url === "/api/run-pipeline" ? RENDER_DIRECT_URL : "");
+  const fullUrl = url.startsWith("http") ? url : `${base}${url}`;
   const token = authTokenGetter?.();
   const headers = { ...(options.headers || {}) };
   if (token && !headers.Authorization) {
