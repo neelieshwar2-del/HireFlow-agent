@@ -20,6 +20,9 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+FALLBACK_GEMINI_MODELS = {
+    "gemini-3.5-flash-lite": "gemini-3.5-flash",
+}
 TRANSIENT_API_STATUS_CODES = {429, 500, 502, 503, 504}
 DEFAULT_RETRY_DELAYS = (1.0, 2.0)
 
@@ -157,11 +160,13 @@ class BaseGeminiAgent:
 
         max_attempts = 1 + len(self.retry_delays)
         response: Any = None
+        active_model = self.model
+        fallback_used = False
 
-        for attempt in range(max_attempts):
+        for attempt in range(max_attempts + 1):
             try:
                 response = client.models.generate_content(
-                    model=self.model,
+                    model=active_model,
                     contents=prompt,
                     config=config,
                 )
@@ -172,8 +177,9 @@ class BaseGeminiAgent:
                 if is_transient and attempt < len(self.retry_delays):
                     delay = self.retry_delays[attempt]
                     logger.warning(
-                        "Transient Gemini API error in %s (code=%s); retrying in %.1fs (attempt %d/%d).",
+                        "Transient Gemini API error in %s (model=%s, code=%s); retrying in %.1fs (attempt %d/%d).",
                         type(self).__name__,
+                        active_model,
                         code,
                         delay,
                         attempt + 1,
@@ -183,9 +189,23 @@ class BaseGeminiAgent:
                         time.sleep(delay)
                     continue
 
+                if is_transient and not fallback_used:
+                    fallback_model = FALLBACK_GEMINI_MODELS.get(active_model)
+                    if fallback_model:
+                        fallback_used = True
+                        active_model = fallback_model
+                        logger.warning(
+                            "Switching %s to fallback model %s after transient HTTP %s.",
+                            type(self).__name__,
+                            active_model,
+                            code,
+                        )
+                        continue
+
                 logger.error(
-                    "Gemini API error during %s (code=%s).",
+                    "Gemini API error during %s (model=%s, code=%s).",
                     type(self).__name__,
+                    active_model,
                     code if code is not None else "unknown",
                 )
                 if is_transient:
