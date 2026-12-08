@@ -43,6 +43,18 @@
   <h1>HireFlow AI</h1>
   <p class="sub">AI-Powered Recruitment Automation Platform (Agents 01–06 + LangGraph Pipeline)</p>
 
+  <div class="summary-card" style="margin-bottom: 16px;">
+    <div class="summary-row">
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; flex:1;">
+        <input type="text" id="authEmail" placeholder="Email" style="max-width: 220px;" />
+        <input type="password" id="authPassword" placeholder="Password" style="max-width: 180px; padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; font-size: 14px;" />
+        <button type="button" class="primary" onclick="legacyLogin()">Sign In</button>
+        <button type="button" class="tab-btn" onclick="legacyLogout()">Sign Out</button>
+      </div>
+      <span id="authStatus" class="status">Not signed in</span>
+    </div>
+  </div>
+
   <div class="tabs">
     <button class="tab-btn active" onclick="switchTab('jd', this)">01: JD Analyzer</button>
     <button class="tab-btn" onclick="switchTab('resume', this)">02: Resume Parser</button>
@@ -265,6 +277,43 @@
     let lastScreeningResult = null;
     let lastRankingResult = null;
     let candidateCardCounter = 0;
+    let authToken = localStorage.getItem("hireflow_legacy_token") || "";
+
+    function updateAuthUI(label, isErr = false) {
+      const el = document.getElementById("authStatus");
+      el.className = isErr ? "status error" : "status";
+      el.textContent = label;
+    }
+    if (authToken) updateAuthUI("Signed in (token active)");
+
+    async function legacyLogin() {
+      const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value;
+      updateAuthUI("Signing in...");
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          updateAuthUI(data.error || `HTTP ${res.status}`, true);
+          return;
+        }
+        authToken = data.data.access_token;
+        localStorage.setItem("hireflow_legacy_token", authToken);
+        updateAuthUI(`Signed in as ${data.data.user?.email || email}`);
+      } catch (err) {
+        updateAuthUI(String(err), true);
+      }
+    }
+
+    function legacyLogout() {
+      authToken = "";
+      localStorage.removeItem("hireflow_legacy_token");
+      updateAuthUI("Signed out");
+    }
 
     function switchTab(name, el) {
       document.querySelectorAll(".tabs .tab-btn").forEach(btn => btn.classList.remove("active"));
@@ -295,7 +344,9 @@
       statusEl.className = "status";
       statusEl.textContent = workingLabel;
       try {
-        const res = await fetch(url, fetchOpts);
+        const headers = { ...(fetchOpts.headers || {}) };
+        if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+        const res = await fetch(url, { ...fetchOpts, headers });
         const data = await res.json();
         outputEl.textContent = JSON.stringify(data, null, 2);
         if (!res.ok) {
